@@ -27,7 +27,7 @@ All three commands must exit with code `0`.
    test -f .next/standalone/server.js
    ```
 2. Confirm `Dockerfile` preserves the 2-stage non-root architecture (`nextjs:nodejs`, UID/GID `1001`) and surgically injects CLI startup dependencies (`drizzle-orm` and `bcryptjs`) from `builder` into `runner` for `scripts/init-db.js`, `scripts/migrate.js`, and `scripts/seed-admin.js` (these CLI modules are injected at Docker image build time rather than guaranteed inside local `.next/standalone/node_modules/`).
-3. If `Dockerfile` or `.dockerignore` was modified, verify `.dockerignore` excludes `.git`, `.github`, `.agents`, `.codegraph`, `.trace-mcp`, `.trace.json`, `node_modules`, `.next`, and `.env*`.
+3. If `Dockerfile` or `.dockerignore` was modified, verify `.dockerignore` excludes `.git`, `.github`, `.agents`, `node_modules`, `.next`, and `.env*`.
 
 ## Step 3 — Hypervisor Reference Assets Check (`proxmox/`)
 

@@ -1,13 +1,10 @@
 {
   "mcpServers": {
-    "trace": {
-      "command": "/home/ubuntu/.trace/bin/trace",
+    "graphify": {
+      "command": "/home/ubuntu/.local/bin/graphify-mcp",
       "args": [
-        "serve"
-      ],
-      "env": {
-        "TRACE_MCP_REPO_ROOT": "/home/ubuntu/host/agy/proxmox"
-      }
+        "/home/ubuntu/host/agy/proxmox/graphify-out/graph.json"
+      ]
     },
     "postgres": {
       "command": "/home/ubuntu/.local/bin/postgres-mcp-db",

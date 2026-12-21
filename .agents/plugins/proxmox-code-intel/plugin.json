@@ -1,5 +1,5 @@
 {
   "name": "proxmox-code-intel",
-  "displayName": "Proxmox VM Boot Manager Code Intelligence & DB",
-  "description": "Project-scoped Trace MCP (SCIP + ONNX) and read-only restricted PostgreSQL MCP pinned to the proxmox workspace (paired with global CodeGraph and Context7)."
+  "displayName": "proxmox Code Intelligence",
+  "description": "Local code-intelligence (Graphify AST+SQL knowledge graph) and restricted PostgreSQL MCP for proxmox"
 }

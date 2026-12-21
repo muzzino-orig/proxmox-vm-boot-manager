@@ -1,9 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "mcp(proxmox-code-intel_trace/*)",
+      "mcp(proxmox-code-intel_graphify/*)",
       "mcp(proxmox-code-intel_postgres/*)",
-      "mcp(codegraph/*)",
       "mcp(context7/*)"
     ]
   }
