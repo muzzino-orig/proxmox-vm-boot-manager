@@ -468,12 +468,14 @@ install_units() {
         run_cmd systemctl disable --now vm-boot-agent.service 2>/dev/null || true
         info "vm-boot-agent.service disabilitato (--disable-agent)."
     else
-        run_cmd systemctl enable --now vm-boot-agent.service
-        info "vm-boot-agent.service abilitato e avviato."
+        run_cmd systemctl enable vm-boot-agent.service
+        run_cmd systemctl restart vm-boot-agent.service
+        info "vm-boot-agent.service abilitato e riavviato."
     fi
 
-    run_cmd systemctl enable --now vm-boot-sync.timer
-    info "vm-boot-sync.timer abilitato e avviato."
+    run_cmd systemctl enable vm-boot-sync.timer
+    run_cmd systemctl restart vm-boot-sync.timer
+    info "vm-boot-sync.timer abilitato e riavviato."
 }
 
 # lookup_storage_snippets_dir <storage_id> — resolves snippets directory for any PVE file-based storage.

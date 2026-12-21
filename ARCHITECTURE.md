@@ -95,12 +95,12 @@ Proxmox's native `affinity` setting restricts the set of host CPUs a QEMU proces
 `proxmox/install.sh` provisions four `systemd` units onto `/etc/systemd/system/` with explicit separation between **periodic catalog synchronization** (always active), **live background command listening** (active by default, opt out via `--disable-agent`), and **physical console boot interception** (explicit opt-in via `--enable-menu`):
 
 ### 1. Periodic Catalog Synchronization (`vm-boot-sync.timer` + `vm-boot-sync.service`)
-- **Enabled by default** on every `install.sh` run (`systemctl enable --now vm-boot-sync.timer`).
+- **Enabled and restarted by default** on every `install.sh` run (`systemctl enable vm-boot-sync.timer && systemctl restart vm-boot-sync.timer`).
 - Fires `OnBootSec=2min` and `OnUnitActiveSec=10min` (`AccuracySec=30s`, `Persistent=false`), invoking `vm-boot-menu.sh --sync` (`Type=oneshot`, `After=network-online.target`).
 - Ensures edits to `/usr/local/bin/vm-boot-menu.json` and cold-boot state converge to PostgreSQL automatically even if the Web App was temporarily unreachable at early boot.
 
 ### 2. Background Live Orchestration Daemon (`vm-boot-agent.service`)
-- **Enabled and started by default** (`systemctl enable --now vm-boot-agent.service`; opt out via `install.sh --disable-agent`).
+- **Enabled and restarted by default** (`systemctl enable vm-boot-agent.service && systemctl restart vm-boot-agent.service`; opt out via `install.sh --disable-agent`).
 - Runs `/usr/local/bin/vm-boot-menu.sh --daemon` (`Type=simple`, `Restart=always`, `RestartSec=5`) completely decoupled from `/dev/tty1`, refreshing `webapp_host`, `webapp_port`, and `webapp_sync_token` from `/usr/local/bin/vm-boot-menu.json` on each cycle so config edits take effect without restarting the unit.
 - Holds an outbound HTTP Long-Polling request (`GET /api/proxmox/live-command?consume=true&wait=25`), avoiding any inbound port or SSH daemon exposure on Proxmox. Each claimed directive (`apply_profile` or `start_vm`) spawns a clean child invocation under `/run/vm-boot-menu.lock` using execution-scoped `flock -n -o` (`--close`), closing the lock FD before exec'ing child processes so QEMU/KVM never inherit it and idle menus remain non-blocking, then posts the outcome back to `POST /api/proxmox/live-command`.
 - **Mutual Live `host_gui` Teardown & Non-Destructive Single-VM Pre-Check**:

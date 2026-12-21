@@ -225,6 +225,12 @@ describe('install.sh argument parsing', () => {
     expect(output).toContain('ERRORE');
   });
 
+  it('restarts vm-boot-agent.service and vm-boot-sync.timer on upgrade re-runs while preserving config', () => {
+    const { status, output } = runCase('upgrade-restarts-agent-and-timer');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: upgrade-restarts-agent-and-timer');
+  });
+
   it('--disable-agent disables vm-boot-agent.service while keeping sync timer active', () => {
     const { status, output } = runCase('units-disable-agent');
     expect(status).toBe(0);
