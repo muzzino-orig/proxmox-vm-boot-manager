@@ -5,6 +5,7 @@ node_modules
 .github
 .agents
 graphify-out/
+.graphifyignore
 proxmox
 .env*
 !.env.example
