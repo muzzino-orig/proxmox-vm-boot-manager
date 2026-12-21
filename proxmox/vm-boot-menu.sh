@@ -14,10 +14,13 @@ VALIDATE_ONLY=0
 LIST_JSON=0
 SYNC_ONLY=0
 DAEMON_MODE=0
+BOOT_MODE=0
 CLI_PROFILE=""
 START_SINGLE_VM=""
-FIRST_RUN=1
-SELF_SCRIPT="${BASH_SOURCE[0]}"
+FIRST_RUN=0
+SELF_SCRIPT="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+LOCK_ALREADY_HELD="${VM_BOOT_LOCK_HELD:-0}"
+unset VM_BOOT_LOCK_HELD
 
 # Always restore the cursor on exit; clean signal handling
 trap 'tput cnorm 2>/dev/null || true' EXIT
@@ -44,6 +47,7 @@ Uso: $(basename "$0") [opzioni]
   --profile <id>      Esegue direttamente il profilo <id> senza menu interattivo
   --start-vm <vmid>   Avvia una singola VM QEMU previa verifica non distruttiva dei conflitti hardware
   --daemon            Avvia il demone in background (Long-Polling outbound) per i comandi live Web App
+  --boot              Modalità avvio su tty1 (Push-Sync, State-Pull remoto e countdown profilo default)
   --list-json         Esporta i profili risolti (RAM GiB/MiB e affinity) in JSON
   --sync              Pubblica in modo sincrono i profili risolti alla Web App ed esce
   -h, --help          Mostra questo aiuto
@@ -95,6 +99,11 @@ while [ $# -gt 0 ]; do
             ;;
         --daemon)
             DAEMON_MODE=1
+            shift
+            ;;
+        --boot)
+            BOOT_MODE=1
+            FIRST_RUN=1
             shift
             ;;
         --list-json)
@@ -1322,26 +1331,56 @@ run_cmd() {
     "$@"
 }
 
-# Anti-concurrency lock: prevents two orchestrator instances from mutating VMs
-# at the same time (e.g. the boot menu is already running and a manual --profile
-# invocation starts concurrently). Read-only modes (--test/--list-json/--sync)
-# never acquire it.
-LOCK_FILE="/run/vm-boot-menu.lock"
+# Anti-concurrency lock: serializes mutating operations (--profile, --start-vm,
+# and interactive profile execution) using `flock -n -o` (`--close`), which
+# closes the lock FD before exec'ing the child so long-lived descendants
+# (e.g. QEMU/KVM, swtpm) can never inherit the lock after the orchestrator exits.
+# Read-only modes (--test/--list-json/--sync) and idle interactive menus never hold it.
+LOCK_FILE="${VM_BOOT_LOCK_FILE:-/run/vm-boot-menu.lock}"
+LOCK_CONFLICT_RC=99
 
-acquire_lock() {
-    if ! command -v flock >/dev/null 2>&1; then
-        warn "W-ENV-03" "'flock' non disponibile: protezione anti-concorrenza saltata."
-        return 0
-    fi
-    if ! exec 9>"$LOCK_FILE"; then
+run_locked_subcommand() {
+    if ! touch "$LOCK_FILE" 2>/dev/null; then
         err "E-ENV-05" "Impossibile creare il lock file $LOCK_FILE."
         return 1
     fi
-    if ! flock -n 9; then
-        err "E-ENV-06" "Un'altra esecuzione di vm-boot-menu.sh è già in corso ($LOCK_FILE). Operazione annullata."
+
+    local rc=0
+    VM_BOOT_LOCK_HELD=1 flock -n -o -E "$LOCK_CONFLICT_RC" "$LOCK_FILE" \
+        bash "$SELF_SCRIPT" --config "$CONFIG_FILE" "$@" || rc=$?
+    if [ "$rc" -eq "$LOCK_CONFLICT_RC" ]; then
+        err "E-ENV-06" "Un'altra operazione di vm-boot-menu.sh è già in corso ($LOCK_FILE). Riprova tra qualche secondo."
         return 1
     fi
-    return 0
+    return "$rc"
+}
+
+execute_profile_locked() {
+    local pid="$1"
+    if [ "$DRY_RUN" -eq 1 ] || [ "$LOCK_ALREADY_HELD" = "1" ]; then
+        execute_profile "$pid"
+        return $?
+    fi
+    if ! command -v flock >/dev/null 2>&1; then
+        warn "W-ENV-03" "'flock' non disponibile: protezione anti-concorrenza saltata."
+        execute_profile "$pid"
+        return $?
+    fi
+    run_locked_subcommand --profile "$pid"
+}
+
+avvia_singola_vm_locked() {
+    local vmid="$1"
+    if [ "$DRY_RUN" -eq 1 ] || [ "$LOCK_ALREADY_HELD" = "1" ]; then
+        avvia_singola_vm "$vmid"
+        return $?
+    fi
+    if ! command -v flock >/dev/null 2>&1; then
+        warn "W-ENV-03" "'flock' non disponibile: protezione anti-concorrenza saltata."
+        avvia_singola_vm "$vmid"
+        return $?
+    fi
+    run_locked_subcommand --start-vm "$vmid"
 }
 
 spegni_tutte_le_vm() {
@@ -2076,21 +2115,12 @@ if [ "$LIST_JSON" -eq 1 ]; then
 fi
 
 if [ -n "$CLI_PROFILE" ]; then
-    # Dry-run only simulates the profile without executing it, so it must not
-    # contend for the execution lock. Skipping it also keeps --dry-run usable on
-    # non-root CI/dev hosts where /run is not writable.
-    if [ "$DRY_RUN" -eq 0 ]; then
-        acquire_lock || exit 1
-    fi
-    execute_profile "$CLI_PROFILE"
+    execute_profile_locked "$CLI_PROFILE"
     exit $?
 fi
 
 if [ -n "$START_SINGLE_VM" ]; then
-    if [ "$DRY_RUN" -eq 0 ]; then
-        acquire_lock || exit 1
-    fi
-    avvia_singola_vm "$START_SINGLE_VM"
+    avvia_singola_vm_locked "$START_SINGLE_VM"
     exit $?
 fi
 
@@ -2449,13 +2479,18 @@ controlla_profilo_remoto() {
                 echo ">> TROVATO PROFILO PRENOTATO DA REMOTO: OPZIONE $prof"
                 echo "=========================================================="
                 sleep 1
-                if execute_profile "$prof"; then
+                if execute_profile_locked "$prof"; then
                     invia_boot_report "$prof" executed remote "remote state-pull profile"
-                    exit 0
+                    if [ "${PROFILE_TYPE[$prof]:-}" = "host_shell" ]; then
+                        exit 0
+                    fi
+                else
+                    invia_boot_report "$prof" failed remote "remote state-pull profile"
+                    warn "E-EXEC-01" "Esecuzione del profilo remoto '$prof' fallita. Proseguo con il menu locale."
                 fi
-                invia_boot_report "$prof" failed remote "remote state-pull profile"
-                warn "E-EXEC-01" "Esecuzione del profilo remoto '$prof' fallita. Proseguo con il menu locale."
+                FIRST_RUN=0
                 echo ""
+                read -rp "Premi INVIO per tornare al menu..." || true
                 return 0
             fi
 
@@ -2479,9 +2514,7 @@ controlla_profilo_remoto() {
     echo ""
 }
 
-acquire_lock || exit 1
-
-if [ "$FIRST_RUN" -eq 1 ]; then
+if [ "$BOOT_MODE" -eq 1 ]; then
     # Best-effort Push-Sync in a silent non-blocking background subshell:
     # adds zero latency to the boot even when the Web App is unreachable.
     if [ -n "$WEBAPP_HOST" ]; then
@@ -2493,6 +2526,11 @@ fi
 # =========================================================
 # 11. Interactive Menu Main Loop
 # =========================================================
+
+MANUAL_EXIT_ENABLED=0
+if [ "$BOOT_MODE" -eq 0 ] && [ -z "${PROFILE_EXISTS[q]:-}" ] && [ -z "${PROFILE_EXISTS[Q]:-}" ]; then
+    MANUAL_EXIT_ENABLED=1
+fi
 
 SINGLE_KEY_MODE=1
 for _pid in "${PROFILE_IDS[@]}"; do
@@ -2510,6 +2548,9 @@ while true; do
     for _pid in "${PROFILE_IDS[@]}"; do
         printf " %2s) %s\n" "$_pid" "$(format_profile_summary "$_pid")"
     done
+    if [ "$MANUAL_EXIT_ENABLED" -eq 1 ]; then
+        printf "  q) Esci dal menu (torna alla shell senza toccare le VM)\n"
+    fi
     echo "=========================================================================="
     echo ""
 
@@ -2541,24 +2582,37 @@ while true; do
 
         if [ -z "$choice" ]; then
             choice="$DEFAULT_PROFILE"
-            echo -e "\n\nTempo scaduto! Avvio opzione predefinita ($DEFAULT_PROFILE)..."
-            if execute_profile "$DEFAULT_PROFILE"; then
-                invia_boot_report "$DEFAULT_PROFILE" executed default "default countdown fallback"
-                exit 0
-            fi
-            invia_boot_report "$DEFAULT_PROFILE" failed default "default countdown fallback"
-            warn "E-EXEC-01" "Avvio del profilo predefinito '$DEFAULT_PROFILE' fallito. Selezione manuale richiesta."
             FIRST_RUN=0
+            echo -e "\n\nTempo scaduto! Avvio opzione predefinita ($DEFAULT_PROFILE)..."
+            if execute_profile_locked "$DEFAULT_PROFILE"; then
+                invia_boot_report "$DEFAULT_PROFILE" executed default "default countdown fallback"
+                if [ "${PROFILE_TYPE[$DEFAULT_PROFILE]:-}" = "host_shell" ]; then
+                    exit 0
+                fi
+            else
+                invia_boot_report "$DEFAULT_PROFILE" failed default "default countdown fallback"
+                warn "E-EXEC-01" "Avvio del profilo predefinito '$DEFAULT_PROFILE' fallito. Selezione manuale richiesta."
+            fi
+            echo ""
+            read -rp "Premi INVIO per tornare al menu..." || true
             continue
         else
             echo -e "\n\nOpzione selezionata: $choice"
         fi
         FIRST_RUN=0
     else
-        read -rp "Seleziona un'opzione: " choice
+        if ! read -rp "Seleziona un'opzione: " choice; then
+            echo ""
+            exit 0
+        fi
     fi
 
     echo ""
+
+    if [ "$MANUAL_EXIT_ENABLED" -eq 1 ] && { [ "$choice" = "q" ] || [ "$choice" = "Q" ]; }; then
+        echo ">> Uscita dal menu."
+        exit 0
+    fi
 
     if [ -z "${PROFILE_EXISTS[$choice]:-}" ]; then
         echo "Opzione '$choice' non valida."
@@ -2567,11 +2621,11 @@ while true; do
     fi
 
     selected_type="${PROFILE_TYPE[$choice]}"
-    execute_profile "$choice"
-
-    if [ "$selected_type" = "host_shell" ]; then
-        exit 0
+    if execute_profile_locked "$choice"; then
+        if [ "$selected_type" = "host_shell" ]; then
+            exit 0
+        fi
     fi
 
-    read -rp "Premi INVIO per tornare al menu..."
+    read -rp "Premi INVIO per tornare al menu..." || true
 done

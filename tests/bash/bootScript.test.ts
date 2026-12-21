@@ -75,11 +75,19 @@ describe('vm-boot-menu.sh bash units (A1/A3)', () => {
     expect(output).toContain('PASS: pull-retry-exhausted');
   });
 
-  it('executes and reports a remote profile, then exits (A1+A3)', () => {
+  it('executes and reports a remote profile, then stays in the interactive menu', () => {
     const { status, output } = runCase('pull-remote-profile');
     expect(status).toBe(0);
     expect(output).toContain('EXECUTE: 3');
     expect(output).toContain('REPORT: 3 executed remote');
+    expect(output).toContain('PASS: pull-remote-profile');
+  });
+
+  it('exits 0 after executing a remote host_shell profile so getty@tty1 can start', () => {
+    const { status, output } = runCase('pull-remote-host-shell');
+    expect(status).toBe(0);
+    expect(output).toContain('EXECUTE: 7');
+    expect(output).toContain('REPORT: 7 executed remote');
   });
 
   it('falls back to the local menu when the Web App returns invalid JSON', () => {
@@ -147,5 +155,35 @@ describe('vm-boot-menu.sh bash units (A1/A3)', () => {
     const { status, output } = runCase('single-vm-start-ok');
     expect(status).toBe(0);
     expect(output).toContain('PASS: single-vm-start-ok');
+  });
+
+  it('does not leak the flock FD to long-lived descendant processes', () => {
+    const { status, output } = runCase('lock-no-fd-leak');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: lock-no-fd-leak');
+  });
+
+  it('fails fast with E-ENV-06 when another mutating command holds the lock', () => {
+    const { status, output } = runCase('lock-contention-cli');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: lock-contention-cli');
+  });
+
+  it('opens manual menu immediately without holding the lock and supports q exit', () => {
+    const { status, output } = runCase('manual-menu-no-lock-and-quit');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: manual-menu-no-lock-and-quit');
+  });
+
+  it('keeps the manual interactive menu open after E-ENV-06 lock contention', () => {
+    const { status, output } = runCase('manual-menu-lock-contention-stays-alive');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: manual-menu-lock-contention-stays-alive');
+  });
+
+  it('hides q exit in --boot mode and stays in the menu after default countdown', () => {
+    const { status, output } = runCase('boot-mode-no-q-and-stays-after-timeout');
+    expect(status).toBe(0);
+    expect(output).toContain('PASS: boot-mode-no-q-and-stays-after-timeout');
   });
 });
