@@ -1,30 +1,10 @@
----
-trigger: always_on
-description: Workspace MCP overrides for Proxmox VM Boot Manager (proxmox-code-intel_trace, proxmox-code-intel_postgres, global codegraph projectPath, and stack docs via context7).
----
+# Code Intelligence Routing (Graphify Local MCP)
 
-# WORKSPACE MCP OVERRIDES: Proxmox VM Boot Manager
+You have access to the local MCP code-intelligence server:
+- `proxmox-code-intel_graphify` *(workspace plugin — local AST + SQL knowledge graph backed by `graphify-out/graph.json`)*: Use for symbol lookup, usages, call graphs, shortest paths, blast radius (`affected`), architectural hubs (`god_nodes`), community structure (`get_community`, `get_section`), and graph overview (`graph_stats`).
 
-Extends and specializes `~/.gemini/GEMINI.md` for this repository.
-
-## 1. Active MCP Bindings & Exact Naming
-
-- **Workspace Plugin (`proxmox-code-intel`, via `GetAllPlugins` / `call_mcp_tool` — NOT in global `<mcp_servers>`):**
-  - `proxmox-code-intel_trace`: Project-pinned `trace` engine (SCIP + local ONNX embeddings, `TRACE_MCP_REPO_ROOT=/home/ubuntu/host/agy/proxmox`). All `trace:<tool>` shorthand rules in global `GEMINI.md` map to `proxmox-code-intel_trace`.
-  - `proxmox-code-intel_postgres`: Read-only PostgreSQL inspector (`--access-mode=restricted`) connected to database `proxmox_vm_boot_manager`.
-- **Global MCP (`<mcp_servers>`):** `codegraph`, `context7`.
-- **Exact `ServerName` Rule:** Always pass `proxmox-code-intel_trace`, `proxmox-code-intel_postgres`, `codegraph`, or `context7`. Never pass bare `trace`, bare `postgres`, or legacy `proxmox-code-intel_codegraph`.
-- **Mandatory `codegraph` Root:** EVERY `codegraph:codegraph_explore` call MUST pass `projectPath: "/home/ubuntu/host/agy/proxmox"`.
-
-## 2. Workspace Routing & Guardrail Deltas
-
-- **Cross-Layer UI -> API -> DB Flows (`codegraph` primary):** Use `codegraph:codegraph_explore(query="...", projectPath="/home/ubuntu/host/agy/proxmox")` for broad architectural orientation or 1-shot tracing of `UI component -> Next.js API route -> Drizzle DB` flows, then switch to `proxmox-code-intel_trace`.
-- **TypeScript / React / Next.js SCIP Scope:** `proxmox-code-intel_trace` resolves compiler-grade TypeScript edges across `@/*` path aliases, React/TSX components, hooks, types, schemas, and Next.js entry points (`get_change_impact` is required before editing shared libs, schemas, API routes, or components; `search` supports `kind` and `implements` filters).
-- **Additional Non-TS/JS Raw Tool Exceptions:** In addition to the global non-code exceptions, native file read/search/glob tools are permitted for `.sh`, `Dockerfile`, `.xml`, and `.yml` files.
-- **Full SCIP Refresh Command:** After large refactors or adding new modules, run:
-  `/home/ubuntu/.trace/bin/trace index --force && /home/ubuntu/.trace/bin/trace daemon restart --force`
-
-## 3. Project Database & Stack Documentation
-
-- **PostgreSQL Inspection (`proxmox-code-intel_postgres`):** Use `list_schemas`, `list_objects`, `get_object_details`, `explain_query`, and `execute_sql` (read-only `restricted` mode) to inspect `proxmox_vm_boot_manager` tables, Drizzle migration state, indexes, constraints, and query plans instead of invoking `psql` via shell.
-- **Official Library Docs (`context7`):** Resolve and query official docs via `context7:resolve-library-id` and `context7:query-docs` before introducing or modifying APIs for this project's stack: `Next.js 15 App Router`, `React 19`, `Drizzle ORM`, `Tailwind CSS v4`, `Zod`, and `jose`.
+## Mandatory Routing Rules
+- Always pass the exact `ServerName` value `proxmox-code-intel_graphify` from `<mcp_servers>` (never bare `graphify`).
+- Prefer `proxmox-code-intel_graphify` tools (`query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `affected`, `god_nodes`, `get_community`, `get_section`, `graph_stats`) over raw `Grep`/`Glob`/`Read` for all indexed source and SQL files (`.ts`, `.tsx`, `.js`, `.mjs`, `.sh`, `.sql`). If unsure whether a file is indexed in `graphify-out/graph.json`, run a quick `query_graph` first instead of guessing.
+- **Automatic & Forced Refresh:** Git hooks keep `graphify-out/graph.json` updated on commit/checkout/merge/rebase (and `graphify-mcp` reloads it automatically). After large refactors or bulk deletions that trigger the anti-shrink guard, run `PYTHONHASHSEED=0 GRAPHIFY_BACKEND=none graphify update . --force`.
+- **PERMITTED RAW TOOL EXCEPTIONS:** Use `Read`/`Grep`/`Glob` ONLY for non-indexed or config files (`.md`, `.json`, `.yml`/`.yaml`, `.service`, Dockerfiles), small source files (`<= 150` lines), targeted `StartLine`/`EndLine` reads immediately before an edit, verifying exact lines returned by the graph, or reading redirected MCP tool output artifacts.

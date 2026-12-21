@@ -178,8 +178,10 @@ case "$CASE_NAME" in
     install_units >/dev/null
     log="$(cat "$MUTATION_LOG")"
     assert_contains "SYSTEMCTL: daemon-reload" "$log"
-    assert_contains "SYSTEMCTL: enable --now vm-boot-agent.service" "$log"
-    assert_contains "SYSTEMCTL: enable --now vm-boot-sync.timer" "$log"
+    assert_contains "SYSTEMCTL: enable vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: enable vm-boot-sync.timer" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-sync.timer" "$log"
     assert_not_contains "enable vm-boot-menu.service" "$log"
     ;;
 
@@ -189,8 +191,10 @@ case "$CASE_NAME" in
     install_units >/dev/null
     log="$(cat "$MUTATION_LOG")"
     assert_contains "SYSTEMCTL: disable --now vm-boot-agent.service" "$log"
-    assert_not_contains "enable --now vm-boot-agent.service" "$log"
-    assert_contains "SYSTEMCTL: enable --now vm-boot-sync.timer" "$log"
+    assert_not_contains "enable vm-boot-agent.service" "$log"
+    assert_not_contains "restart vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: enable vm-boot-sync.timer" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-sync.timer" "$log"
     ;;
 
   units-enable-menu)
@@ -387,9 +391,27 @@ PROF
     assert_contains "vm-boot-menu.service" "$log"
     assert_contains "vm-boot-sync.timer" "$log"
     assert_contains "SYSTEMCTL: daemon-reload" "$log"
-    assert_contains "SYSTEMCTL: enable --now vm-boot-sync.timer" "$log"
+    assert_contains "SYSTEMCTL: enable vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: enable vm-boot-sync.timer" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-sync.timer" "$log"
     assert_not_contains "enable vm-boot-menu.service" "$log"
     [ -f "$BOOT_CONFIG" ] || fail "config must be created during install"
+    ;;
+
+  upgrade-restarts-agent-and-timer)
+    setup_tmp
+    printf '{"real":"production config"}\n' > "$BOOT_CONFIG"
+    NO_SYNC=1
+    do_install >/dev/null 2>&1
+    : > "$MUTATION_LOG"
+    out="$(do_install 2>&1)"
+    log="$(cat "$MUTATION_LOG")"
+    assert_contains "non sovrascritta" "$out"
+    assert_contains '"real":"production config"' "$(cat "$BOOT_CONFIG")"
+    assert_contains "SYSTEMCTL: daemon-reload" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-agent.service" "$log"
+    assert_contains "SYSTEMCTL: restart vm-boot-sync.timer" "$log"
     ;;
 
   install-idempotent-config)

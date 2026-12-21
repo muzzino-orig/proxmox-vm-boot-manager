@@ -8,10 +8,9 @@ coverage/
 .aistudio/
 .env*
 !.env.example
-# MCP and Agent index caches
-.trace-mcp/
-.trace.json
-.codegraph/
 # Local real hypervisor config & compose overrides (sanitized *.example files are tracked)
 proxmox/vm-boot-menu.json
 docker-compose.override.yml
+# Python bytecode cache
+__pycache__/
+*.pyc

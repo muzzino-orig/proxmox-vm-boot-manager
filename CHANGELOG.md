@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.1] - 2026-12-21
+
+### Fixed
+- Eliminated `/run/vm-boot-menu.lock` FD 9 inheritance leak to QEMU/KVM (`kvm`, `swtpm`) by switching mutating execution locks in `proxmox/vm-boot-menu.sh` to execution-scoped `flock -n -o` (`--close`), preventing false `E-ENV-06` lockouts after VM startup for both manual menu invocations and `vm-boot-agent.service`.
+- Stopped holding `/run/vm-boot-menu.lock` while the interactive menu sits idle waiting for input, and handled `E-ENV-06` lock contention inside the menu without terminating it.
+- Updated `proxmox/install.sh` to run `systemctl enable` followed by `systemctl restart` on `vm-boot-agent.service` and `vm-boot-sync.timer` so version upgrades immediately reload updated host scripts and systemd unit definitions without manual restarts.
+
+### Changed
+- Separated systemd boot execution (`vm-boot-menu.service` now runs `vm-boot-menu.sh --boot`) from manual invocations (`vm-boot-menu.sh` without flags skips Push-Sync, State-Pull, and the boot countdown, and offers a non-destructive `q` exit without stopping VMs).
+- Kept the `--boot` menu persistent on `tty1` after remote or countdown-default profile execution (waiting at `Premi INVIO per tornare al menu...`), exiting to `getty@tty1` (`login:`) only when a `host_shell` profile completes.
+- Updated `README.md`, `ARCHITECTURE.md`, and `tests/bash/` regression coverage (FD non-inheritance, idle non-blocking menu, fail-fast contention survival, `--boot` vs manual mode).
+- Migrated workspace agent code-intelligence configuration from Trace/CodeGraph to Graphify MCP with a PreToolUse read-guard hook (`.agents/`, `GEMINI.md`, `.dockerignore`, `.gitignore`).
+- Migrated `vitest.config.ts` to `vitest.config.mts` using `import.meta.dirname` (and added `**/*.mts` to `tsconfig.json` `include`) for native Vite ESM `configLoader` compatibility without adding `"type": "module"` to `package.json`.
+
 ## [0.96.0] - 2026-12-12
 
 ### Added

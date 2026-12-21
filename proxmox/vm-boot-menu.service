@@ -11,7 +11,7 @@ Before=getty@tty1.service rescue.service
 [Service]
 Type=idle
 Environment=TERM=linux
-ExecStart=/usr/local/bin/vm-boot-menu.sh
+ExecStart=/usr/local/bin/vm-boot-menu.sh --boot
 ExecStopPost=-/bin/sh -c 'st="$(systemctl is-system-running 2>/dev/null || true)"; case "$st" in stopping|maintenance) exit 0 ;; esac; if [ -f /var/lib/vm-boot-menu/getty-tty1.state ]; then [ "$(cat /var/lib/vm-boot-menu/getty-tty1.state 2>/dev/null)" = "enabled" ] && systemctl --no-block start getty@tty1.service; elif systemctl is-enabled --quiet getty@tty1.service 2>/dev/null; then systemctl --no-block start getty@tty1.service; fi; exit 0'
 StandardInput=tty
 StandardOutput=tty

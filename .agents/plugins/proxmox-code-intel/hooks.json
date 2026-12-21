@@ -1,0 +1,16 @@
+{
+  "graphify-read-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/graphify_read_guard.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

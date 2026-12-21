@@ -4,9 +4,7 @@ node_modules
 .git
 .github
 .agents
-.codegraph
-.trace-mcp
-.trace.json
+graphify-out/
 proxmox
 .env*
 !.env.example

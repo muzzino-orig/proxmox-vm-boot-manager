@@ -1,6 +1,6 @@
 {
   "name": "proxmox-vm-boot-manager",
-  "version": "0.96.0",
+  "version": "0.96.1",
   "private": true,
   "allowScripts": {
     "esbuild": true,
