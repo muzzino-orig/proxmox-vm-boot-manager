@@ -3,6 +3,10 @@
 
 Fail-open by design: any unexpected error returns {"decision": "allow"} with
 exit code 0 so a broken hook never blocks tool execution.
+
+Derives the expected Graphify MCP server name dynamically from the enclosing
+plugin directory (`<plugin_dir>/hooks/graphify_read_guard.py` -> `<plugin>_graphify`),
+or from the `PLUGIN_NAME` environment variable when set.
 """
 
 from __future__ import annotations
@@ -14,22 +18,44 @@ import sys
 import tempfile
 from pathlib import Path
 
-CODE_EXTENSIONS = {
-    ".ts",
-    ".tsx",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".sh",
-    ".bash",
-    ".sql",
-    ".py",
-    ".go",
-    ".rs",
+BYPASS_EXTENSIONS = {
+    ".md",
+    ".mdx",
+    ".txt",
+    ".rst",
+    ".json",
+    ".jsonc",
+    ".yml",
+    ".yaml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".xml",
+    ".env",
+    ".service",
+    ".timer",
+    ".socket",
+    ".mount",
+    ".target",
+    ".css",
+    ".scss",
+    ".sass",
+    ".less",
+    ".html",
+    ".htm",
+    ".svg",
+    ".csv",
+    ".tsv",
+    ".lock",
+    ".example",
+    ".sample",
 }
 MIN_GUARD_LINES = 151
-GRAPH_SERVER = "proxmox-code-intel_graphify"
+CACHE_SCHEMA_VERSION = 2
+OVERVIEW_ONLY_TOOLS = {"graph_stats", "god_nodes"}
+PLUGIN_NAME = os.environ.get("PLUGIN_NAME") or Path(__file__).resolve().parent.parent.name
+GRAPH_SERVER = f"{PLUGIN_NAME}_graphify"
 GRAPH_REL = Path("graphify-out") / "graph.json"
 
 
@@ -75,6 +101,13 @@ def get_cache_path(graph_path: Path, artifact_dir: str) -> Path:
     return Path(tempfile.gettempdir()) / f"graphify_indexed_files_cache_{digest}.json"
 
 
+def normalize_rel_path(raw: str) -> str:
+    path = raw.replace("\\", "/")
+    while path.startswith("./"):
+        path = path[2:]
+    return path.lstrip("/")
+
+
 def load_indexed_files(graph_path: Path, artifact_dir: str) -> set[str]:
     stat = graph_path.stat()
     cache_path = get_cache_path(graph_path, artifact_dir)
@@ -84,7 +117,8 @@ def load_indexed_files(graph_path: Path, artifact_dir: str) -> set[str]:
         if cache_path.is_file():
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
             if (
-                cached.get("graphPath") == graph_key
+                cached.get("schemaVersion") == CACHE_SCHEMA_VERSION
+                and cached.get("graphPath") == graph_key
                 and cached.get("mtimeNs") == stat.st_mtime_ns
                 and cached.get("size") == stat.st_size
                 and isinstance(cached.get("files"), list)
@@ -96,7 +130,7 @@ def load_indexed_files(graph_path: Path, artifact_dir: str) -> set[str]:
     data = json.loads(graph_path.read_text(encoding="utf-8"))
     files = sorted(
         {
-            str(node["source_file"]).replace("\\", "/").lstrip("./")
+            normalize_rel_path(str(node["source_file"]))
             for node in data.get("nodes", [])
             if isinstance(node, dict) and node.get("source_file")
         }
@@ -107,6 +141,7 @@ def load_indexed_files(graph_path: Path, artifact_dir: str) -> set[str]:
         cache_path.write_text(
             json.dumps(
                 {
+                    "schemaVersion": CACHE_SCHEMA_VERSION,
                     "graphPath": graph_key,
                     "mtimeNs": stat.st_mtime_ns,
                     "size": stat.st_size,
@@ -154,7 +189,7 @@ def graphify_used_in_current_turn(transcript_path: str) -> bool:
                     continue
             if not isinstance(args, dict):
                 continue
-            if args.get("ServerName") == GRAPH_SERVER and args.get("ToolName") != "graph_stats":
+            if args.get("ServerName") == GRAPH_SERVER and args.get("ToolName") not in OVERVIEW_ONLY_TOOLS:
                 return True
 
     return False
@@ -196,7 +231,7 @@ def main() -> None:
         target = base / target
     target = target.resolve()
 
-    if target.suffix.lower() not in CODE_EXTENSIONS:
+    if target.suffix.lower() in BYPASS_EXTENSIONS:
         allow()
         return
 
@@ -229,8 +264,9 @@ def main() -> None:
 
     deny(
         f"Indexed source file '{rel_path}' (>150 lines) is in graphify-out/graph.json. "
-        "Query proxmox-code-intel_graphify (query_graph / get_node / affected) first, "
-        "then use read_file with explicit StartLine/EndLine ranges."
+        f"Inspect it first via {GRAPH_SERVER} with a targeted call — e.g. "
+        f"query_graph(seeds=['{rel_path}'], depth=1, question='<symbol>') or "
+        "get_node / get_neighbors / affected — then use read_file with explicit StartLine/EndLine ranges."
     )
 
 
