@@ -1,5 +1,0 @@
-{
-  "name": "proxmox-code-intel",
-  "displayName": "proxmox Code Intelligence",
-  "description": "Local code-intelligence (Graphify AST+SQL knowledge graph) and restricted PostgreSQL MCP for proxmox"
-}
