@@ -2,16 +2,20 @@
 
 ## 1. Repository Purpose
 
-`proxmox-vm-boot-manager` is a full-stack Next.js 15 PWA and Node.js Backend-for-Frontend (BFF) orchestrator for a distributed dual-plane homelab infrastructure:
+`proxmox-vm-boot-manager` is a full-stack Next.js 16 PWA and Node.js Backend-for-Frontend (BFF) orchestrator for a distributed dual-plane homelab infrastructure:
 
-- **Web Control Plane (Always-On):** Containerized Next.js 15 App Router PWA + PostgreSQL/Drizzle ORM persistence, stateless JWT auth, Wake-on-LAN dispatcher, in-memory diagnostics, and volatile boot-profile staging.
+- **Web Control Plane (Always-On):** Containerized Next.js 16 App Router PWA + PostgreSQL/Drizzle ORM persistence, stateless JWT auth, Wake-on-LAN dispatcher, in-memory diagnostics, and volatile boot-profile staging.
 - **Host Hypervisor Plane (On-Demand):** Bare-metal Proxmox VE host managed at early boot by a JSON-driven shell orchestrator deployed under `/usr/local/bin/vm-boot-menu.sh` and `/usr/local/bin/vm-boot-menu.json` (reference script and sanitized example template maintained in `proxmox/`).
 
 Treat all modifications as production changes: preserve zero-trust security, dual-plane contracts, BFF isolation, and standalone Docker startup reliability.
 
 ## 2. Project Rules & Portable Skills Reference
 
-- **MCP & Code Intelligence:** Governed by `~/.gemini/GEMINI.md` and workspace overrides in `.agents/rules/code-intelligence.md`.
+- **MCP & Code Intelligence:** Governed by `~/.gemini/GEMINI.md` and workspace overrides in `.agents/rules/code-intelligence.md` (code navigation) and `.agents/rules/db-intelligence.md` (PostgreSQL inspection). Expected MCP servers for this workspace:
+  - `proxmox-code-intel_graphify` *(workspace plugin — local AST + SQL knowledge graph backed by `graphify-out/graph.json`)*
+  - `proxmox-code-intel_postgres` *(workspace plugin — `crystaldba/postgres-mcp` in read-only `--access-mode=restricted` on DB `proxmox_vm_boot_manager`)*
+  - `context7` *(global — up-to-date library documentation via Streamable HTTP)*
+  - *OpenCode equivalent:* the same servers are configured in the project `opencode.json` (gitignored, machine-specific) as `graphify` / `postgres`, plus `context7` (global config). Server-name mapping for code navigation: see `.agents/rules/code-intelligence.md`.
 - **Portable Project Skill:**
   - `.agents/skills/verify-stack/SKILL.md`: Mandatory validation sequence (TypeScript typecheck, ESLint, production build with simulation fallback, standalone/Dockerfile integrity, and `proxmox/` reference script/schema validation).
 

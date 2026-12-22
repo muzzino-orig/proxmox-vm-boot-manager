@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "mcp(proxmox-code-intel_graphify/*)",
-      "mcp(proxmox-code-intel_postgres/*)",
-      "mcp(context7/*)"
-    ]
-  }
-}

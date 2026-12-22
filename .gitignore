@@ -14,3 +14,7 @@ docker-compose.override.yml
 # Python bytecode cache
 __pycache__/
 *.pyc
+
+# Agent tooling (machine-specific local config)
+.agents/plugins/
+/opencode.json
