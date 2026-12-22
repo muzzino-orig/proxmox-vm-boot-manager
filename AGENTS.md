@@ -11,11 +11,7 @@ Treat all modifications as production changes: preserve zero-trust security, dua
 
 ## 2. Project Rules & Portable Skills Reference
 
-- **MCP & Code Intelligence:** Governed by `~/.gemini/GEMINI.md` and workspace overrides in `.agents/rules/code-intelligence.md` (code navigation) and `.agents/rules/db-intelligence.md` (PostgreSQL inspection). Expected MCP servers for this workspace:
-  - `proxmox-code-intel_graphify` *(workspace plugin — local AST + SQL knowledge graph backed by `graphify-out/graph.json`)*
-  - `proxmox-code-intel_postgres` *(workspace plugin — `crystaldba/postgres-mcp` in read-only `--access-mode=restricted` on DB `proxmox_vm_boot_manager`)*
-  - `context7` *(global — up-to-date library documentation via Streamable HTTP)*
-  - *OpenCode equivalent:* the same servers are configured in the project `opencode.json` (gitignored, machine-specific) as `graphify` / `postgres`, plus `context7` (global config). Server-name mapping for code navigation: see `.agents/rules/code-intelligence.md`.
+- **MCP & Code Intelligence:** Governed by `~/.gemini/GEMINI.md`. Workspace MCP server names, per-environment mapping, routing rules, and DB inspection policies live in exactly one source of truth each: `.agents/rules/code-intelligence.md` (Graphify) and `.agents/rules/db-intelligence.md` (PostgreSQL). Machine-local and global wiring (gitignored / outside the repository): OpenCode `opencode.json`, Antigravity `.agents/plugins/proxmox-code-intel/`, and global `context7` — see README "Agent Tooling (Machine-Local)".
 - **Portable Project Skill:**
   - `.agents/skills/verify-stack/SKILL.md`: Mandatory validation sequence (TypeScript typecheck, ESLint, production build with simulation fallback, standalone/Dockerfile integrity, and `proxmox/` reference script/schema validation).
 
@@ -49,6 +45,7 @@ Upon completing changes and local verification:
 3. Update release metadata before committing:
    - Bump `version` in `package.json` and synchronize `package-lock.json` (e.g., `npm version <patch|minor|major> --no-git-tag-version`).
    - Update `CHANGELOG.md` in English (Keep a Changelog format) with concise bullets under the matching version section.
+   - **Governance-only chore exemption:** commits whose changes are confined to `AGENTS.md`, `.agents/**`, agent-tooling documentation (e.g., the README "Agent Tooling (Machine-Local)" section), and ignore files (`.gitignore`, `.dockerignore`, `.graphifyignore`) are exempt from the version bump and CHANGELOG entry. Any change touching application code, host-plane scripts, or product/user-facing documentation outside that agent-tooling scope requires the full release-metadata update above.
 4. Present a structured summary containing:
    - List of modified files with rationale.
    - PASS/FAIL output from `verify-stack` (`tsc`, `lint`, `build`, standalone/Dockerfile checks, `proxmox/` checks if touched).

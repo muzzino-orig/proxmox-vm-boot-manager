@@ -451,7 +451,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .github/scripts/validate-boo
 
 ```text
 .
-├── .agents/                          # Workspace AI agent rules, MCP bindings, and verify-stack skill
+├── .agents/                          # Workspace AI agent rules and verify-stack skill
 ├── .github/
 │   ├── scripts/
 │   │   └── validate-boot-contract.mjs # Cross-plane CI check: vm-boot-menu.sh --list-json -> Zod v2.1
@@ -531,6 +531,33 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .github/scripts/validate-boo
 ├── next.config.ts                    # Next.js standalone output configuration
 └── proxmox.xml                       # Root-only Unraid Community Applications template
 ```
+
+---
+
+## Agent Tooling (Machine-Local)
+
+The tracked agent-governance content is `AGENTS.md` (root gateway), `.agents/rules/*.md` (always-on routing rules), and `.agents/skills/verify-stack/` (validation skill). Everything below is **machine-local and gitignored** — recreate it per machine and per agent:
+
+- **OpenCode** — `opencode.json` at the repository root wires the rule files and the local MCP servers (sanitized shape):
+
+  ```json
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "instructions": [".agents/rules/code-intelligence.md", ".agents/rules/db-intelligence.md"],
+    "mcp": {
+      "servers": {
+        "graphify": { "type": "local", "command": ["<graphify-mcp-binary>", "<repo-root>/graphify-out/graph.json"] },
+        "postgres": { "type": "local", "command": ["<postgres-mcp-wrapper>", "proxmox_vm_boot_manager"] }
+      }
+    }
+  }
+  ```
+
+- **Antigravity** — workspace plugin `.agents/plugins/proxmox-code-intel/` (`plugin.json`, `mcp_config.json` with absolute machine paths, `hooks.json` plus the PreToolUse read-guard hook). Its servers are plugin-scoped (`proxmox-code-intel_graphify` / `proxmox-code-intel_postgres`); the per-environment name mapping is documented in `.agents/rules/code-intelligence.md`.
+- **Global MCP** — `context7` is configured outside the repository (`~/.gemini/config/mcp_config.json`, `~/.config/opencode/opencode.json`); never redefine it in project configs.
+- **Knowledge graph** — `graphify-out/` (rebuilt by the `.git/hooks` graphify hooks on commit/checkout/merge) and `.graphifyignore` are machine-local and ignored via `.gitignore`.
+
+Routing rules and tool usage: `.agents/rules/code-intelligence.md` and `.agents/rules/db-intelligence.md`.
 
 ---
 

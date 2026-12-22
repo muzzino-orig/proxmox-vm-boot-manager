@@ -18,3 +18,5 @@ __pycache__/
 # Agent tooling (machine-specific local config)
 .agents/plugins/
 /opencode.json
+graphify-out/
+.graphifyignore
